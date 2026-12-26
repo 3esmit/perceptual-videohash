@@ -8,7 +8,6 @@ license = "AGPL-3.0-or-later"
 repository = "https://github.com/3esmit/perceptual-videohash"
 
 [dependencies]
-jpeg-encoder = "0.6"
+libjpeg-turbo-rs = "=0.10.2"
 perceptual-core = { git = "https://github.com/3esmit/perceptual-core.git", rev = "995938f8dbbf4dccb1b945a9b8704f1573a644f1" }
 perceptual-whash = { git = "https://github.com/3esmit/perceptual-whash.git", rev = "353abb6733980c9dee94aa4838eba114efc35584" }
-zune-jpeg = "0.4"
