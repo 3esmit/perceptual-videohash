@@ -1,5 +1,5 @@
 #![doc = include_str!("../README.md")]
-//! VideoHash 3 fingerprints for decoded video frames.
+//! VideoHash 3 fingerprints for JPEG or decoded RGB video frames.
 #![forbid(unsafe_code)]
 
 use perceptual_core::pixels;
@@ -13,12 +13,7 @@ mod algorithm;
 ///
 /// Supply 1 to 16,384 frames. Invalid frame data or thumbnails return an error.
 pub fn hash(frames: &[Rgb<'_>], thumbnails: &[u8]) -> Result<Vec<String>, &'static str> {
-    if frames.is_empty() {
-        return Err("expected at least one video frame");
-    }
-    if frames.len() > 16384 {
-        return Err("too many video frames");
-    }
+    validate_count(frames.len())?;
     if !thumbnails.is_empty() {
         return Err("invalid keyframe thumbnails");
     }
@@ -33,8 +28,31 @@ pub fn hash(frames: &[Rgb<'_>], thumbnails: &[u8]) -> Result<Vec<String>, &'stat
     Ok(algorithm::hash(frames))
 }
 
+/// Hash 1 to 16,384 original 144 × 144 JPEGs in chronological order at 1 fps.
+///
+/// For long clips, Pillow decodes a lower-resolution image directly from each
+/// JPEG for the collage. The dominant color strip still uses full-resolution
+/// pixels. Prefer this entry point when the compressed frames are available.
+///
+/// Invalid frames return an error. A failed contact sheet conversion yields
+/// an empty vector, as for [`hash`].
+pub fn hash_jpeg(frames: &[&[u8]]) -> Result<Vec<String>, &'static str> {
+    validate_count(frames.len())?;
+    algorithm::hash_jpeg(frames)
+}
+
+fn validate_count(n: usize) -> Result<(), &'static str> {
+    match n {
+        0 => Err("expected at least one video frame"),
+        1..=16384 => Ok(()),
+        _ => Err("too many video frames"),
+    }
+}
+
 #[test]
 fn rejects_empty_and_malformed_frames() {
+    assert!(hash_jpeg(&[]).is_err());
+    assert!(hash_jpeg(&vec![&[] as &[u8]; 16385]).is_err());
     assert_eq!(hash(&[], &[]), Err("expected at least one video frame"));
     let bad = Rgb {
         width: usize::MAX,

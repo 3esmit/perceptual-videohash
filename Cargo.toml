@@ -1,14 +1,13 @@
 [package]
-name = "perceptual-videohash"
+name = "videohash"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.90"
 description = "VideoHash 3 in Rust using a wavelet hash and dominant colors from sampled video frames."
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/3esmit/perceptual-videohash"
+repository = "https://github.com/3esmit/rust-videohash"
 
 [dependencies]
-jpeg-encoder = "0.6"
-perceptual-core = { git = "https://github.com/3esmit/perceptual-core.git", rev = "995938f8dbbf4dccb1b945a9b8704f1573a644f1" }
-perceptual-whash = { git = "https://github.com/3esmit/perceptual-whash.git", rev = "353abb6733980c9dee94aa4838eba114efc35584" }
-zune-jpeg = "0.4"
+libjpeg-turbo-rs = "=0.10.2"
+perceptual-core = { git = "https://github.com/3esmit/perceptual-core.git", branch = "release/0.1", version = "0.1.1" }
+whash = { git = "https://github.com/3esmit/rust-whash.git", branch = "release/0.1", version = "0.1.0" }
