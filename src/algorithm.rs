@@ -6,7 +6,6 @@ use crate::{pixels::rgb_lanczos, Rgb};
 use libjpeg_turbo_rs::{
     compress, decompress_to, DecodeLimits, Decoder, PixelFormat, ScalingFactor, Subsampling,
 };
-use perceptual_whash as whash;
 
 const SIDE: usize = 144;
 const WIDTH: usize = 1024;

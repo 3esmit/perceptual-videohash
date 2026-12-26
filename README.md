@@ -1,21 +1,25 @@
-# perceptual-videohash
+# videohash
+
+Version 0.1.0
 
 VideoHash 3 in Rust using a wavelet hash and dominant colors from sampled video frames.
+
+[**Benchmark results**](#performance) · **2.22× to 20.49× speedup** over the reference across 8 inputs. Rust used **54.89% to 95.12% less time** per call. All 8 outputs matched.
 
 ## Usage
 
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/perceptual-videohash.git perceptual-videohash
+cargo add --git https://github.com/3esmit/rust-videohash.git --branch codex/hash-compatibility-benchmarks videohash
 ```
 
 ```rust
-use perceptual_videohash::Rgb;
+use videohash::Rgb;
 
 let rgb = vec![127; 144 * 144 * 3];
 let image = Rgb { width: 144, height: 144, pixels: &rgb };
-let signature = perceptual_videohash::hash(&[image, image], &[]).unwrap();
+let signature = videohash::hash(&[image, image], &[]).unwrap();
 ```
 
 Pass 1 to 16,384 frames in display order at one frame per second. For `hash`, decode each 144×144 JPEG into packed row-major RGB8, using 62,208 bytes per frame. Pass `&[]` for `thumbnails`.
@@ -24,7 +28,7 @@ When the original JPEG files are available, pass their bytes directly to `hash_j
 
 ```rust,no_run
 let jpeg = std::fs::read("frame.jpg").unwrap();
-let signature = perceptual_videohash::hash_jpeg(&[&jpeg]).unwrap();
+let signature = videohash::hash_jpeg(&[&jpeg]).unwrap();
 ```
 
 Starting at 813 frames, Pillow 13 can decode the JPEG at half, quarter or eighth resolution for the contact sheet. `hash_jpeg` uses the same scaling before Lanczos resizing and keeps the full-resolution colors for the strip. The decoded RGB passed to `hash` cannot recover this operation. Long clips can therefore produce different hashes across these two entry points. The JPEG path retains at most one of the eight strip columns of decoded frames at a time.
@@ -35,33 +39,42 @@ The algorithm combines the wavelet hash of a JPEG contact sheet with the dominan
 
 For dominant-color ties, this implementation follows imagedominantcolor 1.0.1 on CPython 3.12 with `PYTHONHASHSEED=0`. Green takes priority over gray, which precedes blue and red. Other Python seeds can select a different winner.
 
-## Implementation notes
+## Performance
 
-Rust builds each color tile in a reusable buffer, avoiding the full horizontal strip and temporary PNG files. When a tile column ends partway through a frame, the JPEG path reuses the decoded pixels for the next column. On the 1,024-frame texture test, Pillow decoded the source JPEGs at half resolution before resizing them for the contact sheet. The JPEG path matched VideoHash, while resizing from full RGB changed 14 of 64 bits.
+Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
 
-### Lossless index storage
+Sizes list frame count, width and height. VideoHash reads JPEGs and creates intermediate files. Rust accepts decoded RGB or compressed frames. The 1,024-frame cases share 64 JPEG buffers, each used 16 times.
 
-An index can store each 16-digit hexadecimal value as 8 bytes, halving the payload. Keep the original byte order and restore leading zeros when formatting the string. Round-trip checks recovered every tested value. This is an optional storage format. The public API and hashing cost are unchanged.
+### `hash` vs. VideoHash 3.0.1
 
-## Performance and resource use
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 2×144×144 pattern | **81.73% less** | 5.47× | 46,655.416 | 255,337.13 |
+| 7×144×144 colors | **91.02% less** | 11.14× | 30,557.458 | 340,404.574 |
+| 16×144×144 pattern | **95.12% less** | 20.49× | 21,601.514 | 442,644.36 |
+| 31×144×144 noise | **91.32% less** | 11.52× | 54,097.254 | 623,051.329 |
+| 64×144×144 pattern | **94.46% less** | 18.05× | 79,215.204 | 1,429,478.19 |
 
-The v7 run checked all 8 cases below against freshly executed references and the v6 outputs. The v6 column gives the earlier Rust median for the same input. The two runs were independent, so changes between releases also reflect machine load.
+### `hash_jpeg` vs. VideoHash 3.0.1
 
-Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process ran on one logical CPU. Different cases could run concurrently. Times are per call. Sizes list frame count, width and height. VideoHash reads JPEGs and creates intermediate files. Rust accepts decoded RGB or compressed frames. The 1,024-frame cases share 64 JPEG buffers, each used 16 times.
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 1024×144×144 colors 4:4:4 | **79.31% less** | 4.83× | 1,114,461.338 | 5,385,990.074 |
+| 1024×144×144 noise 4:2:2 | **54.89% less** | 2.22× | 2,082,021.415 | 4,615,650.141 |
+| 1024×144×144 pattern 4:2:0 | **78.78% less** | 4.71× | 1,366,837.727 | 6,439,796.831 |
 
-CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations. Rust used one thread.
+<details>
+<summary>hash — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-### `hash` and VideoHash 3.0.1
+Each row uses 51 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
-
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 2×144×144 pattern | 20,051 | 46,655 | 96,937 | 255,337 | 346,587 | 5.473× | 21.43 |
-| 7×144×144 colors | 10,929 | 30,557 | 41,702 | 340,405 | 543,800 | 11.140× | 32.73 |
-| 16×144×144 pattern | 14,544 | 21,602 | 32,860 | 442,644 | 499,685 | 20.491× | 46.29 |
-| 31×144×144 noise | 20,567 | 54,097 | 66,615 | 623,051 | 1,028,428 | 11.517× | 18.49 |
-| 64×144×144 pattern | 63,472 | 79,215 | 120,675 | 1,429,478 | 2,234,124 | 18.046× | 12.62 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 2×144×144 pattern | 96,937 | 346,587 | 21.43 |
+| 7×144×144 colors | 41,702 | 543,800 | 32.73 |
+| 16×144×144 pattern | 32,860 | 499,685 | 46.29 |
+| 31×144×144 noise | 66,615 | 1,028,428 | 18.49 |
+| 64×144×144 pattern | 120,675 | 2,234,124 | 12.62 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -70,9 +83,6 @@ All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51
 | 16×144×144 pattern | 25,728 | 449,493 | 19.30 | 76.70 | 18.59 | 23.77 |
 | 31×144×144 noise | 33,543 | 785,583 | 20.20 | 76.79 | 19.49 | 24.77 |
 | 64×144×144 pattern | 80,585 | 1,563,676 | 19.57 | 76.75 | 18.86 | 24.74 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -116,24 +126,22 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 
 </details>
 
-### `hash_jpeg` and VideoHash 3.0.1
+<details>
+<summary>hash_jpeg — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-All 3 outputs matched. Rust had a lower median in 3 of 3 cases. Each row uses 21 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
+Each row uses 21 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1024×144×144 colors 4:4:4 | 519,420 | 1,114,461 | 1,278,369 | 5,385,990 | 7,756,797 | 4.833× | 0.897 |
-| 1024×144×144 noise 4:2:2 | 999,407 | 2,082,021 | 3,163,622 | 4,615,650 | 6,514,135 | 2.217× | 0.480 |
-| 1024×144×144 pattern 4:2:0 | 818,599 | 1,366,838 | 1,833,905 | 6,439,797 | 8,045,712 | 4.711× | 0.732 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 1024×144×144 colors 4:4:4 | 1,278,369 | 7,756,797 | 0.897 |
+| 1024×144×144 noise 4:2:2 | 3,163,622 | 6,514,135 | 0.480 |
+| 1024×144×144 pattern 4:2:0 | 1,833,905 | 8,045,712 | 0.732 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1024×144×144 colors 4:4:4 | 1,067,188 | 5,618,799 | 16.85 | 193.35 | 16.11 | 21.37 |
 | 1024×144×144 noise 4:2:2 | 1,891,163 | 5,181,363 | 18.66 | 194.04 | 17.95 | 23.59 |
 | 1024×144×144 pattern 4:2:0 | 1,195,970 | 6,346,894 | 18.34 | 192.45 | 17.63 | 23.81 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -172,23 +180,21 @@ Disk traffic, block I/O operations and scheduling counters below cover the full 
 <details>
 <summary>Measurement method</summary>
 
-The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. First call reports one cold measurement. A separate CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process used one logical CPU. Different inputs could run concurrently.
 
-A separate Rust executable records live heap bytes above the pre-call baseline. The input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the cases and reference versions shown.
+The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. The CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
 
-</details>
-
-<details>
-<summary>Other implementations in the earlier benchmark</summary>
-
-The following timings come from the previous comparison on its standard input. They are kept separate because the measurement sessions and some output formats differ.
-
-| Earlier input | Implementation | Median µs | p95 µs | Output or scope |
-| --- | --- | ---: | ---: | ---: |
-| 16×144×144 | VideoHash 3.0.0 | 195,378 | 218,023 | same output |
-| 2×144×144 | VideoHash 3.0.0 | 140,303 | 180,451 | 1 bit differs |
+A separate Rust executable measures live heap bytes above the pre-call baseline. Input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the inputs and reference profiles shown.
 
 </details>
+
+## Implementation notes
+
+Rust builds each color tile in a reusable buffer, avoiding the full horizontal strip and temporary PNG files. When a tile column ends partway through a frame, the JPEG path reuses the decoded pixels for the next column.
+
+### Lossless index storage
+
+An index can store each 16-digit hexadecimal value as 8 bytes, halving the payload. Keep the original byte order and restore leading zeros when formatting the string.
 
 ## Development
 
@@ -203,4 +209,4 @@ Run `cargo test --all-features` with Rust 1.90 or later.
 
 ## Origin and license
 
-Original Rust implementation at revision `cf2593cf24a7f5633393ce2afda87690086749eb`. See [AGPL-3.0-or-later](https://github.com/3esmit/perceptual-videohash/blob/6e93cb8a4ecb992500276343b1bdd40f70d7606e/LICENSE).
+This Rust implementation is licensed under [AGPL-3.0-or-later](https://github.com/3esmit/rust-videohash/blob/main/LICENSE).
