@@ -4,7 +4,14 @@ Version 0.1.0
 
 VideoHash 3 in Rust using a wavelet hash and dominant colors from sampled video frames.
 
-[**Benchmark results**](#performance) · **2.22× to 20.49× speedup** over the reference across 8 inputs. Rust used **54.89% to 95.12% less time** per call. All 8 outputs matched.
+| API | Reference | Median time saved | Speedup range | Rust faster | Exact matches |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `hash` | VideoHash 3.0.1 | **91.32%** | 5.47×–20.49× | 5/5 | 5/5 |
+| `hash_jpeg` | VideoHash 3.0.1 | **78.78%** | 2.22×–4.83× | 3/3 | 3/3 |
+
+The reference uses intermediate files. Rust receives RGB frames or JPEG buffers.
+
+Each case counts equally in the median. [See per-input timings and resource use](#performance).
 
 ## Usage
 
@@ -41,7 +48,7 @@ For dominant-color ties, this implementation follows imagedominantcolor 1.0.1 on
 
 ## Performance
 
-Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
+Times are medians per call. Time saved is the difference between the reference and Rust times divided by the reference time. Speedup is the reference time divided by the Rust time. Values above 1× favor Rust.
 
 Sizes list frame count, width and height. VideoHash reads JPEGs and creates intermediate files. Rust accepts decoded RGB or compressed frames. The 1,024-frame cases share 64 JPEG buffers, each used 16 times.
 
