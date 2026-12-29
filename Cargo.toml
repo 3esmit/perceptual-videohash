@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.90"
 description = "VideoHash 3 in Rust using a wavelet hash and dominant colors from sampled video frames."
+keywords = ["videohash", "wavelet-hash", "video-fingerprinting", "video-hashing"]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/3esmit/rust-videohash"
 
